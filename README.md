@@ -29,10 +29,7 @@
 
 `.run` 由 `run-header.sh` 与 `.ipk` 拼接而成，执行时会切出内嵌 ipk 并调用 `opkg install`。
 
-> **目录布局注意**：脚本中的 `ROOT` 取「脚本所在目录的上一级」，并假定源码位于 `src/luci-app-leigod-helper/`、`debian-binary` 位于 `src/`、输出位于 `outputs/`。当前仓库是扁平结构（`control/`、`payload/` 直接放在根目录，且未包含 `debian-binary`）。直接运行前需二选一：
->
-> 1. 把本目录按原布局放回 `src/luci-app-leigod-helper/`，脚本放到同级 `scripts/`，并在 `src/` 下补齐 `debian-binary`；
-> 2. 或修改脚本中的 `ROOT` / `SRC` / `OUT` 三个变量，使其指向当前的 `control`、`payload` 与输出目录。
+脚本直接以仓库根目录为 `ROOT`，读取根目录下的 `control/`、`payload/` 和 `run-header.sh`。`debian-binary` 会在临时构建目录中动态生成，不需要预先提交该文件；最终产物写入仓库的 `outputs/`。
 
 ## 安装
 

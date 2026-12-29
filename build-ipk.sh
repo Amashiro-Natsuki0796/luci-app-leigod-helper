@@ -2,20 +2,29 @@
 
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-SRC="$ROOT/src/luci-app-leigod-helper"
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+CONTROL="$ROOT/control"
+PAYLOAD="$ROOT/payload"
+RUN_HEADER="$ROOT/run-header.sh"
 OUT="$ROOT/outputs"
 PKG="luci-app-leigod-helper"
 VERSION="1.0.0"
 RELEASE="1"
 BASENAME="${PKG}_${VERSION}-${RELEASE}_all"
 
+for required in "$CONTROL/control" "$PAYLOAD" "$RUN_HEADER"; do
+	if [ ! -e "$required" ]; then
+		echo "Missing required build input: $required" >&2
+		exit 1
+	fi
+done
+
 BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
 
 mkdir -p "$BUILD/control" "$BUILD/data" "$OUT"
-cp -a "$SRC/control/." "$BUILD/control/"
-cp -a "$SRC/payload/." "$BUILD/data/"
+cp -a "$CONTROL/." "$BUILD/control/"
+cp -a "$PAYLOAD/." "$BUILD/data/"
 
 find "$BUILD/data" -type d -exec chmod 755 {} +
 find "$BUILD/data" -type f -exec chmod 644 {} +
@@ -33,15 +42,16 @@ tar --sort=name --owner=0 --group=0 --numeric-owner \
 	-C "$BUILD/control" -czf "$BUILD/control.tar.gz" .
 tar --sort=name --owner=0 --group=0 --numeric-owner \
 	-C "$BUILD/data" -czf "$BUILD/data.tar.gz" .
-cp "$ROOT/src/debian-binary" "$BUILD/debian-binary"
+printf '%s\n' '2.0' > "$BUILD/debian-binary"
 
 tar --sort=name --owner=0 --group=0 --numeric-owner \
 	-C "$BUILD" -czf "$OUT/${BASENAME}.ipk" \
 	./debian-binary ./control.tar.gz ./data.tar.gz
 
-cat "$SRC/run-header.sh" "$OUT/${BASENAME}.ipk" >"$OUT/${BASENAME}.run"
+cat "$RUN_HEADER" "$OUT/${BASENAME}.ipk" >"$OUT/${BASENAME}.run"
 chmod 755 "$OUT/${BASENAME}.run"
 
-echo "Built:"
+echo "Built ${PKG} ${VERSION}-${RELEASE} (all)"
+echo "  debian-binary: 2.0 (generated)"
 echo "  $OUT/${BASENAME}.ipk"
 echo "  $OUT/${BASENAME}.run"
