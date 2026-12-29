@@ -1,0 +1,703 @@
+<%+header%>
+<%
+	local dispatcher = require("luci.dispatcher")
+	local api_base = dispatcher.build_url("admin", "services", "leigod_manual")
+	local api_token = (dispatcher.context and dispatcher.context.authtoken) or ""
+%>
+<style>
+	.leigod-manual {
+		width: 100%;
+		max-width: none;
+		box-sizing: border-box;
+	}
+	.leigod-manual .lm-card {
+		border: 1px solid rgba(127, 127, 127, .28);
+		border-radius: 6px;
+		padding: 14px 16px;
+		margin: 14px 0;
+		background: rgba(127, 127, 127, .045);
+	}
+	.leigod-manual .lm-card h3 {
+		margin: 0 0 10px;
+	}
+	.leigod-manual .lm-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+		gap: 14px;
+	}
+	.leigod-manual .lm-grid .lm-card {
+		margin: 0;
+	}
+	.leigod-manual .lm-sub {
+		opacity: .72;
+		font-size: 12px;
+		margin: 4px 0 10px;
+	}
+	.leigod-manual .lm-table-wrap {
+		overflow-x: auto;
+	}
+	.leigod-manual table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.leigod-manual th,
+	.leigod-manual td {
+		padding: 9px 8px;
+		text-align: left;
+		vertical-align: middle;
+		border-bottom: 1px solid rgba(127, 127, 127, .20);
+	}
+	.leigod-manual th {
+		font-size: 12px;
+		opacity: .75;
+		white-space: nowrap;
+	}
+	.leigod-manual tr.lm-clickable {
+		cursor: pointer;
+	}
+	.leigod-manual tr.lm-clickable:hover {
+		background: rgba(68, 138, 255, .10);
+	}
+	.leigod-manual .lm-small {
+		display: block;
+		opacity: .70;
+		font-size: 11px;
+		margin-top: 3px;
+		white-space: nowrap;
+	}
+	.leigod-manual code {
+		font-size: 12px;
+	}
+	.leigod-manual .lm-badge {
+		display: inline-block;
+		padding: 2px 8px;
+		border-radius: 999px;
+		font-size: 12px;
+		white-space: nowrap;
+		background: rgba(127, 127, 127, .16);
+	}
+	.leigod-manual .lm-active {
+		background: rgba(34, 160, 70, .20);
+		color: #29a354;
+	}
+	.leigod-manual .lm-pending {
+		background: rgba(230, 150, 20, .20);
+		color: #cf8500;
+	}
+	.leigod-manual .lm-offline {
+		background: rgba(200, 55, 55, .18);
+		color: #c63c3c;
+	}
+	.leigod-manual .lm-metrics {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+		gap: 10px;
+	}
+	.leigod-manual .lm-metric {
+		border: 1px solid rgba(127, 127, 127, .22);
+		border-radius: 5px;
+		padding: 10px;
+		min-height: 62px;
+	}
+	.leigod-manual .lm-metric-label {
+		font-size: 11px;
+		opacity: .68;
+		margin-bottom: 5px;
+	}
+	.leigod-manual .lm-metric-value {
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1.35;
+		word-break: break-word;
+	}
+	.leigod-manual .lm-controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		align-items: end;
+	}
+	.leigod-manual .lm-field {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		min-width: 220px;
+		flex: 1;
+	}
+	.leigod-manual .lm-field input[type="text"] {
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.leigod-manual .lm-check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-bottom: 7px;
+		white-space: nowrap;
+	}
+	.leigod-manual .lm-error {
+		display: none;
+		margin: 10px 0;
+		padding: 9px 12px;
+		border: 1px solid rgba(200, 55, 55, .45);
+		border-radius: 5px;
+		background: rgba(200, 55, 55, .12);
+		color: #c63c3c;
+	}
+	.leigod-manual .lm-footerline {
+		display: flex;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+		font-size: 12px;
+		opacity: .76;
+		margin-top: 8px;
+	}
+	.leigod-manual .lm-actions {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 8px;
+		margin: 16px 0 4px;
+	}
+	.leigod-manual button[disabled] {
+		opacity: .45;
+		cursor: not-allowed;
+	}
+</style>
+
+<div class="cbi-map leigod-manual">
+	<h2 name="content">雷神辅助插件</h2>
+	<div class="cbi-map-descr">
+		上方列出当前局域网设备。点击任意设备即可加入下方加速列表；取消后只移除该设备，不影响其他正在加速的设备。页面每 2.5 秒自动刷新状态。
+	</div>
+
+	<div id="lm-error" class="lm-error"></div>
+
+	<div class="lm-grid">
+		<div class="lm-card">
+			<h3>同步设置</h3>
+			<div class="lm-controls">
+				<label class="lm-check">
+					<input type="checkbox" id="lm-enabled">
+					<span>启用自动同步</span>
+				</label>
+				<label class="lm-field">
+					<span>额外手动 IPv4（可选，多个用逗号分隔）</span>
+					<input type="text" id="lm-manual-ip" placeholder="例如 192.168.0.147,192.168.0.148">
+				</label>
+			</div>
+			<div class="lm-sub">手动 IPv4 会与下方已选设备同时进入 target_PC。</div>
+		</div>
+
+		<div class="lm-card">
+			<h3>加速概况</h3>
+			<div class="lm-metrics">
+				<div class="lm-metric">
+					<div class="lm-metric-label">雷神 PC 任务</div>
+					<div class="lm-metric-value" id="lm-task">—</div>
+				</div>
+				<div class="lm-metric">
+					<div class="lm-metric-label">PC 工作进程</div>
+					<div class="lm-metric-value" id="lm-worker">—</div>
+				</div>
+				<div class="lm-metric">
+					<div class="lm-metric-label">数据代理端口</div>
+					<div class="lm-metric-value" id="lm-ports">—</div>
+				</div>
+				<div class="lm-metric">
+					<div class="lm-metric-label">TPROXY 累计流量</div>
+					<div class="lm-metric-value" id="lm-tproxy">—</div>
+				</div>
+				<div class="lm-metric">
+					<div class="lm-metric-label">雷神通道延迟</div>
+					<div class="lm-metric-value" id="lm-latency">—</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="lm-card">
+		<h3>可添加设备 <span class="lm-badge" id="lm-available-count">0</span></h3>
+		<div class="lm-sub">点击整行或右侧“添加”按钮，设备会立即移动到下方加速列表。</div>
+		<div class="lm-table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>设备</th>
+						<th>IP 地址</th>
+						<th>MAC 地址</th>
+						<th>状态</th>
+						<th>操作</th>
+					</tr>
+				</thead>
+				<tbody id="lm-available-body">
+					<tr><td colspan="5">正在读取设备列表…</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<div class="lm-card">
+		<h3>已选加速设备 <span class="lm-badge" id="lm-selected-count">0</span></h3>
+		<div class="lm-sub">“已接管”表示设备当前已进入 target_PC；“等待”表示设备已选中，但雷神 PC 任务尚未启动或目标仍在同步。</div>
+		<div class="lm-table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>设备</th>
+						<th>IP / MAC</th>
+						<th>在线</th>
+						<th>局域网延迟</th>
+						<th>target_PC</th>
+						<th>最近加速速率</th>
+						<th>最近加速连接</th>
+						<th>操作</th>
+					</tr>
+				</thead>
+				<tbody id="lm-selected-body">
+					<tr><td colspan="8">正在读取已选设备…</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<div class="lm-card">
+		<h3>雷神加速通道实时质量</h3>
+		<div class="lm-sub">从 acc_PC.log 的最新心跳统计解析。这里的延迟是雷神隧道到各加速节点的实时平均延迟，不是电脑局域网 Ping。</div>
+		<div class="lm-table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>节点</th>
+						<th>平均延迟</th>
+						<th>丢包率</th>
+						<th>累计记录</th>
+						<th>更新时间</th>
+					</tr>
+				</thead>
+				<tbody id="lm-nodes-body">
+					<tr><td colspan="5">等待心跳数据…</td></tr>
+				</tbody>
+			</table>
+		</div>
+		<div class="lm-footerline">
+			<span>页面数据时间：<span id="lm-updated">—</span></span>
+			<span id="lm-poll-state">自动刷新中</span>
+		</div>
+	</div>
+
+	<div class="cbi-page-actions lm-actions">
+		<button type="button" class="btn cbi-button cbi-button-apply" id="lm-save-apply">保存&amp;应用</button>
+		<button type="button" class="btn cbi-button cbi-button-save" id="lm-save-only">保存</button>
+		<button type="button" class="btn cbi-button cbi-button-reset" id="lm-reset">复位</button>
+	</div>
+</div>
+
+<script>
+(function () {
+	"use strict";
+
+	var LM_BASE = "<%=api_base%>";
+	var LM_TOKEN = "<%=api_token%>";
+	var pollTimer = null;
+	var polling = false;
+	var operationBusy = false;
+	var settingsLoaded = false;
+	var savedConfig = { enabled: true, manual_ip: "" };
+
+	function byId(id) {
+		return document.getElementById(id);
+	}
+
+	function node(tag, className, text) {
+		var item = document.createElement(tag);
+		if (className) {
+			item.className = className;
+		}
+		if (text !== undefined && text !== null) {
+			item.textContent = String(text);
+		}
+		return item;
+	}
+
+	function showError(message) {
+		var box = byId("lm-error");
+		if (!message) {
+			box.style.display = "none";
+			box.textContent = "";
+			return;
+		}
+		box.textContent = message;
+		box.style.display = "block";
+	}
+
+	function formatNumber(value, digits) {
+		if (value === null || value === undefined || isNaN(Number(value))) {
+			return "—";
+		}
+		return Number(value).toFixed(digits === undefined ? 1 : digits);
+	}
+
+	function formatBytes(bytes) {
+		bytes = Number(bytes || 0);
+		if (bytes < 1024) {
+			return bytes + " B";
+		}
+		if (bytes < 1024 * 1024) {
+			return (bytes / 1024).toFixed(1) + " KB";
+		}
+		if (bytes < 1024 * 1024 * 1024) {
+			return (bytes / 1024 / 1024).toFixed(2) + " MB";
+		}
+		return (bytes / 1024 / 1024 / 1024).toFixed(2) + " GB";
+	}
+
+	function badge(text, state) {
+		var className = "lm-badge";
+		if (state === "active") {
+			className += " lm-active";
+		} else if (state === "pending" || state === "waiting") {
+			className += " lm-pending";
+		} else if (state === "offline" || state === "disabled") {
+			className += " lm-offline";
+		}
+		return node("span", className, text);
+	}
+
+	function deviceState(device) {
+		switch (device.state) {
+		case "active":
+			return { text: "已接管", css: "active" };
+		case "pending":
+			return { text: "等待写入门控", css: "pending" };
+		case "waiting":
+			return { text: "等待雷神 PC 任务", css: "waiting" };
+		case "offline":
+			return { text: "设备离线/未获 IP", css: "offline" };
+		case "disabled":
+			return { text: "自动同步已停用", css: "disabled" };
+		default:
+			return { text: "可添加", css: "" };
+		}
+	}
+
+	function appendCell(row, content) {
+		var cell = node("td");
+		if (content instanceof Node) {
+			cell.appendChild(content);
+		} else {
+			cell.textContent = content === undefined || content === null ? "—" : String(content);
+		}
+		row.appendChild(cell);
+		return cell;
+	}
+
+	function renderSettings(config, force) {
+		if (settingsLoaded && !force) {
+			return;
+		}
+		byId("lm-enabled").checked = !!config.enabled;
+		byId("lm-manual-ip").value = config.manual_ip || "";
+		savedConfig = {
+			enabled: !!config.enabled,
+			manual_ip: config.manual_ip || ""
+		};
+		settingsLoaded = true;
+	}
+
+	function renderSummary(data) {
+		byId("lm-task").textContent = data.task.pc_active ? "已启动" : (data.task.pc_state ? "状态 " + data.task.pc_state : "未启动");
+		byId("lm-worker").textContent = data.task.worker_running ? "运行中" : "未运行";
+		byId("lm-ports").textContent = "TCP " + (data.task.tcp_port || "—") + " / UDP " + (data.task.udp_port || "—");
+		byId("lm-tproxy").textContent = (data.stats.packets || 0) + " 包 / " + formatBytes(data.stats.bytes) +
+			"（TCP " + (data.stats.tcp_packets || 0) + "，UDP " + (data.stats.udp_packets || 0) + "）";
+
+		if (data.latency.best !== null && data.latency.best !== undefined) {
+			byId("lm-latency").textContent = formatNumber(data.latency.best) + " ms 最佳 / " +
+				formatNumber(data.latency.average) + " ms 平均";
+		} else {
+			byId("lm-latency").textContent = "等待心跳";
+		}
+		byId("lm-updated").textContent = data.time || "—";
+	}
+
+	function renderAvailable(devices) {
+		var body = byId("lm-available-body");
+		var available = devices.filter(function (device) { return !device.selected; });
+		body.textContent = "";
+		byId("lm-available-count").textContent = String(available.length);
+
+		if (!available.length) {
+			var emptyRow = node("tr");
+			var emptyCell = node("td", null, "当前没有可添加的设备。请确认电脑或手机连接在同一局域网并在最近产生过流量。");
+			emptyCell.colSpan = 5;
+			emptyRow.appendChild(emptyCell);
+			body.appendChild(emptyRow);
+			return;
+		}
+
+		available.forEach(function (device) {
+			var row = node("tr", "lm-clickable");
+			row.title = "点击添加 " + device.name;
+			row.addEventListener("click", function () {
+				addDevice(device.mac_hex);
+			});
+
+			var nameCell = node("td");
+			nameCell.appendChild(node("strong", null, device.name));
+			if (device.lease) {
+				nameCell.appendChild(node("span", "lm-small", "来自 OpenWrt DHCP 租约"));
+			}
+			row.appendChild(nameCell);
+
+			appendCell(row, device.ip || "—");
+			appendCell(row, node("code", null, device.mac));
+			appendCell(row, badge(device.online ? "在线" : "离线", device.online ? "active" : "offline"));
+
+			var actionCell = node("td");
+			var addButton = node("button", "btn cbi-button cbi-button-add", "添加");
+			addButton.type = "button";
+			addButton.disabled = operationBusy;
+			actionCell.appendChild(addButton);
+			row.appendChild(actionCell);
+			body.appendChild(row);
+		});
+	}
+
+	function renderSelected(devices) {
+		var body = byId("lm-selected-body");
+		var selected = devices.filter(function (device) { return device.selected; });
+		body.textContent = "";
+		byId("lm-selected-count").textContent = String(selected.length);
+
+		if (!selected.length) {
+			var emptyRow = node("tr");
+			var emptyCell = node("td", null, "尚未选择加速设备。点击上方任意设备即可添加。");
+			emptyCell.colSpan = 8;
+			emptyRow.appendChild(emptyCell);
+			body.appendChild(emptyRow);
+			return;
+		}
+
+		selected.forEach(function (device) {
+			var row = node("tr");
+
+			var nameCell = node("td");
+			nameCell.appendChild(node("strong", null, device.name));
+			var state = deviceState(device);
+
+			row.appendChild(nameCell);
+
+			var addressCell = node("td");
+			addressCell.appendChild(node("code", null, device.ip || "未发现 IP"));
+			addressCell.appendChild(node("span", "lm-small", device.mac));
+			row.appendChild(addressCell);
+
+			appendCell(row, badge(device.online ? "在线" : "离线", device.online ? "active" : "offline"));
+			appendCell(row, device.lan_delay !== null && device.lan_delay !== undefined ? formatNumber(device.lan_delay, 2) + " ms" : "—");
+			appendCell(row, badge(state.text, state.css));
+
+			var rateCell = node("td");
+			if (device.rate) {
+				rateCell.appendChild(node("strong", null, formatNumber(device.rate.rate, 2) + " " + device.rate.unit));
+				rateCell.appendChild(node("span", "lm-small", (device.rate.domain || device.rate.target || "") + " · " + (device.rate.updated || "")));
+			} else {
+				rateCell.textContent = "—";
+			}
+			row.appendChild(rateCell);
+
+			var flowCell = node("td");
+			if (device.last_flow) {
+				flowCell.appendChild(node("code", null, device.last_flow.remote));
+				flowCell.appendChild(node("span", "lm-small", "经 " + device.last_flow.via + " · " + (device.last_flow.updated || "")));
+			} else {
+				flowCell.textContent = "—";
+			}
+			row.appendChild(flowCell);
+
+			var actionCell = node("td");
+			var removeButton = node("button", "btn cbi-button cbi-button-remove", "移除");
+			removeButton.type = "button";
+			removeButton.disabled = operationBusy;
+			removeButton.addEventListener("click", function (event) {
+				event.stopPropagation();
+				removeDevice(device.mac_hex);
+			});
+			actionCell.appendChild(removeButton);
+			row.appendChild(actionCell);
+
+			body.appendChild(row);
+		});
+	}
+
+	function renderNodes(nodes) {
+		var body = byId("lm-nodes-body");
+		body.textContent = "";
+		if (!nodes || !nodes.length) {
+			var emptyRow = node("tr");
+			var emptyCell = node("td", null, "等待雷神 PC 心跳统计…");
+			emptyCell.colSpan = 5;
+			emptyRow.appendChild(emptyCell);
+			body.appendChild(emptyRow);
+			return;
+		}
+
+		nodes.forEach(function (item) {
+			var row = node("tr");
+			appendCell(row, node("code", null, item.server + ":" + item.port));
+			appendCell(row, node("strong", null, formatNumber(item.delay) + " ms"));
+			appendCell(row, formatNumber(item.loss) + " %");
+			appendCell(row, item.records);
+			appendCell(row, item.updated || "—");
+			body.appendChild(row);
+		});
+	}
+
+	function render(data) {
+		renderSettings(data.config, false);
+		renderSummary(data);
+		renderAvailable(data.devices || []);
+		renderSelected(data.devices || []);
+		renderNodes(data.nodes || []);
+	}
+
+	async function fetchJson(path) {
+		var response = await fetch(LM_BASE + "/" + path + "?t=" + Date.now(), {
+			method: "GET",
+			credentials: "same-origin",
+			cache: "no-store"
+		});
+		var payload = await response.json();
+		if (!response.ok || payload.ok === false) {
+			throw new Error(payload.error || ("请求失败：" + response.status));
+		}
+		return payload;
+	}
+
+	async function postForm(path, values) {
+		var body = new URLSearchParams();
+		body.set("token", LM_TOKEN);
+		Object.keys(values || {}).forEach(function (key) {
+			body.set(key, values[key]);
+		});
+		var response = await fetch(LM_BASE + "/" + path, {
+			method: "POST",
+			credentials: "same-origin",
+			cache: "no-store",
+			headers: {
+				"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+			},
+			body: body.toString()
+		});
+		var payload = await response.json();
+		if (!response.ok || payload.ok === false) {
+			throw new Error(payload.error || ("操作失败：" + response.status));
+		}
+		return payload;
+	}
+
+	async function refresh(forceSettings) {
+		if (polling) {
+			return;
+		}
+		polling = true;
+		byId("lm-poll-state").textContent = "正在刷新…";
+		try {
+			var data = await fetchJson("state");
+			showError("");
+			if (forceSettings) {
+				renderSettings(data.config, true);
+			}
+			render(data);
+			byId("lm-poll-state").textContent = "自动刷新正常";
+		} catch (error) {
+			showError(error.message || String(error));
+			byId("lm-poll-state").textContent = "刷新失败";
+		} finally {
+			polling = false;
+		}
+	}
+
+	async function addDevice(mac) {
+		if (operationBusy) {
+			return;
+		}
+		operationBusy = true;
+		try {
+			await postForm("add", { mac: mac });
+			await refresh(false);
+		} catch (error) {
+			showError(error.message || String(error));
+		} finally {
+			operationBusy = false;
+		}
+	}
+
+	async function removeDevice(mac) {
+		if (operationBusy) {
+			return;
+		}
+		operationBusy = true;
+		try {
+			await postForm("remove", { mac: mac });
+			await refresh(false);
+		} catch (error) {
+			showError(error.message || String(error));
+		} finally {
+			operationBusy = false;
+		}
+	}
+
+	async function saveSettings(applyChanges) {
+		if (operationBusy) {
+			return;
+		}
+		operationBusy = true;
+		byId("lm-save-apply").disabled = true;
+		byId("lm-save-only").disabled = true;
+		byId("lm-reset").disabled = true;
+		try {
+			await postForm("settings", {
+				enabled: byId("lm-enabled").checked ? "1" : "0",
+				manual_ip: byId("lm-manual-ip").value,
+				apply: applyChanges ? "1" : "0"
+			});
+			settingsLoaded = false;
+			await refresh(true);
+			byId("lm-poll-state").textContent = applyChanges ? "设置已保存并应用" : "设置已保存";
+		} catch (error) {
+			showError(error.message || String(error));
+		} finally {
+			byId("lm-save-apply").disabled = false;
+			byId("lm-save-only").disabled = false;
+			byId("lm-reset").disabled = false;
+			operationBusy = false;
+		}
+	}
+
+	function resetSettings() {
+		byId("lm-enabled").checked = savedConfig.enabled;
+		byId("lm-manual-ip").value = savedConfig.manual_ip;
+		showError("");
+		byId("lm-poll-state").textContent = "已恢复为上次保存的设置";
+	}
+
+	byId("lm-save-apply").addEventListener("click", function () {
+		saveSettings(true);
+	});
+	byId("lm-save-only").addEventListener("click", function () {
+		saveSettings(false);
+	});
+	byId("lm-reset").addEventListener("click", resetSettings);
+	refresh(true);
+	pollTimer = window.setInterval(function () {
+		refresh(false);
+	}, 2500);
+	window.addEventListener("beforeunload", function () {
+		if (pollTimer) {
+			window.clearInterval(pollTimer);
+		}
+	});
+})();
+</script>
+<%+footer%>

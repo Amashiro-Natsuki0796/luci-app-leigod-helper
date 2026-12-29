@@ -1,0 +1,13 @@
+Package: luci-app-leigod-helper
+Version: 1.0.0-1
+Depends: luci-base, ipset, iptables
+Source: luci-app-leigod-helper
+SourceName: luci-app-leigod-helper
+License: MIT
+Section: luci
+Architecture: all
+Installed-Size: 38
+Maintainer: local-build
+Priority: optional
+Description: 雷神加速器辅助管理界面。
+ 提供可点击添加的设备列表、target_PC 自动同步、实时延迟和流量监控。

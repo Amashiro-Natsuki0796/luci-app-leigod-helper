@@ -1,0 +1,17 @@
+#!/bin/sh
+
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+
+if [ ! -f /etc/config/leigod_manual ]; then
+	cp /usr/share/leigod-helper/leigod_manual.default /etc/config/leigod_manual
+	chmod 600 /etc/config/leigod_manual
+fi
+
+chmod 755 /usr/local/sbin/leigod-manual-sync /etc/init.d/leigod-manual-sync
+/etc/init.d/leigod-manual-sync enable
+/etc/init.d/leigod-manual-sync restart 2>/dev/null || /etc/init.d/leigod-manual-sync start
+
+rm -rf /tmp/luci-modulecache
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+
+exit 0

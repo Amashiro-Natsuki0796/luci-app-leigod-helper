@@ -1,0 +1,12 @@
+#!/bin/sh
+
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+
+rm -f \
+	/tmp/run/leigod-manual-owned \
+	/tmp/run/leigod-manual-desired \
+	/tmp/leigod_manual_sync.log
+rm -rf /tmp/luci-modulecache
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+
+exit 0

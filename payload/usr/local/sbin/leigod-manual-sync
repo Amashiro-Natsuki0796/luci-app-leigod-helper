@@ -1,0 +1,132 @@
+#!/bin/sh
+
+CONFIG_NAME="leigod_manual"
+POLL_INTERVAL=2
+OWNED_FILE="/tmp/run/leigod-manual-owned"
+DESIRED_FILE="/tmp/run/leigod-manual-desired"
+LOG_FILE="/tmp/leigod_manual_sync.log"
+
+log_msg() {
+	printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG_FILE" 2>/dev/null
+}
+
+manual_enabled() {
+	[ "$(uci -q get ${CONFIG_NAME}.config.enabled)" = "1" ]
+}
+
+pc_acceleration_active() {
+	local core_conf="/tmp/acc/acc_core_conf.json"
+	local pc_data="/tmp/acc/PC_acc_data.json"
+	local state tcp_port udp_port
+
+	[ -r "$core_conf" ] || return 1
+	[ -r "$pc_data" ] || return 1
+
+	state=$(jsonfilter -e '@.acceleration[0].PC.state' <"$core_conf" 2>/dev/null)
+	[ "$state" = "1" ] || return 1
+
+	tcp_port=$(jsonfilter -e '@.basic_info.listen_tcp_port' <"$pc_data" 2>/dev/null)
+	udp_port=$(jsonfilter -e '@.basic_info.listen_udp_port' <"$pc_data" 2>/dev/null)
+	[ -n "$tcp_port" ] && [ -n "$udp_port" ] || return 1
+
+	netstat -lnptu 2>/dev/null | grep -qE ":${tcp_port}[[:space:]]" || return 1
+	netstat -lnptu 2>/dev/null | grep -qE ":${udp_port}[[:space:]]" || return 1
+	return 0
+}
+
+mac_to_dashed() {
+	printf '%s' "$1" | sed -E 's/(..)(..)(..)(..)(..)(..)/\1:\2:\3:\4:\5:\6/'
+}
+
+ip_for_mac() {
+	local mac="$1"
+	local ip=""
+
+	if [ -r /tmp/dhcp.leases ]; then
+		ip=$(awk -v mac="$mac" 'tolower($2) == mac { print $3; exit }' /tmp/dhcp.leases 2>/dev/null)
+	fi
+	if [ -z "$ip" ] && [ -r /proc/net/arp ]; then
+		ip=$(awk -v mac="$mac" 'tolower($4) == mac && $3 == "0x2" { print $1; exit }' /proc/net/arp 2>/dev/null)
+	fi
+	printf '%s' "$ip"
+}
+
+collect_desired() {
+	local selected_macs selected mac ip manual_ip
+	: >"$DESIRED_FILE"
+
+	selected_macs=$(uci -q get "${CONFIG_NAME}.config.selected_macs" 2>/dev/null)
+	for selected in $selected_macs; do
+		case "$selected" in
+			[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+				mac=$(mac_to_dashed "$selected")
+				ip=$(ip_for_mac "$mac")
+				[ -n "$ip" ] && printf '%s\n' "$ip" >>"$DESIRED_FILE"
+				;;
+		esac
+	done
+
+	manual_ip=$(uci -q get "${CONFIG_NAME}.config.manual_ip" 2>/dev/null)
+	if [ -n "$manual_ip" ]; then
+		printf '%s\n' "$manual_ip" | tr ', ' '\n\n' | while IFS= read -r ip; do
+			[ -n "$ip" ] && printf '%s\n' "$ip" >>"$DESIRED_FILE"
+		done
+	fi
+
+	sort -u "$DESIRED_FILE" -o "$DESIRED_FILE"
+}
+
+sync_once() {
+	local desired ip current added=""
+	local was_owned=0
+
+	if manual_enabled && pc_acceleration_active && ipset list -n 2>/dev/null | grep -qx target_PC; then
+		collect_desired
+		while IFS= read -r ip; do
+			[ -n "$ip" ] || continue
+			was_owned=0
+			if [ -r "$OWNED_FILE" ] && grep -qxF "$ip" "$OWNED_FILE"; then
+				was_owned=1
+			fi
+			if ipset add target_PC "$ip" -exist >/dev/null 2>&1; then
+				added="${added}${ip}
+"
+				[ "$was_owned" -eq 1 ] || log_msg "add $ip to target_PC"
+			fi
+		done <"$DESIRED_FILE"
+	else
+		: >"$DESIRED_FILE"
+	fi
+
+	if [ -r "$OWNED_FILE" ]; then
+		while IFS= read -r ip; do
+			[ -n "$ip" ] || continue
+			printf '%s' "$added" | grep -qxF "$ip" && continue
+			ipset del target_PC "$ip" >/dev/null 2>&1
+			log_msg "remove $ip from target_PC"
+		done <"$OWNED_FILE"
+	fi
+
+	printf '%s' "$added" >"$OWNED_FILE"
+}
+
+main_loop() {
+	mkdir -p /tmp/run
+	touch "$OWNED_FILE"
+	log_msg "service started"
+	while :; do
+		sync_once
+		sleep "$POLL_INTERVAL"
+	done
+}
+
+case "$1" in
+	--once)
+		mkdir -p /tmp/run
+		touch "$OWNED_FILE"
+		sync_once
+		;;
+	*)
+		main_loop
+		;;
+esac
