@@ -24,8 +24,8 @@
 
 | 产物 | 用途 |
 | --- | --- |
-| `luci-app-leigod-helper_1.0.0-1_all.ipk` | 标准 `opkg install` 安装包 |
-| `luci-app-leigod-helper_1.0.0-1_all.run` | 自解压脚本，供 iStore「手动安装」页面使用 |
+| `luci-app-leigod-helper_1.0.0-4_all.ipk` | 标准 `opkg install` 安装包 |
+| `luci-app-leigod-helper_1.0.0-4_all.run` | 自解压脚本，供 iStore「手动安装」页面使用 |
 
 `.run` 由 `run-header.sh` 与 `.ipk` 拼接而成，执行时会切出内嵌 ipk 并调用 `opkg install`。
 
@@ -34,13 +34,13 @@
 ## 安装
 
 ```sh
-opkg install luci-app-leigod-helper_1.0.0-1_all.ipk
+opkg install luci-app-leigod-helper_1.0.0-4_all.ipk
 ```
 
 或使用自解压脚本：
 
 ```sh
-sh luci-app-leigod-helper_1.0.0-1_all.run
+sh luci-app-leigod-helper_1.0.0-4_all.run
 ```
 
 ## 包信息
@@ -76,6 +76,8 @@ ipset list target_PC
 - 页面无设备：确认设备与路由器在同一局域网、已通过 DHCP 获取地址并产生过流量。
 - 设备一直「等待」：确认官方雷神插件的 PC 加速任务已真正启动，且 `ipset list -n` 中存在 `target_PC`。
 - 修改配置后不生效：点击「保存&应用」，或手动 `reload` 服务。
+- 页面显示“已接管”但游戏卡顿：先在官方 **雷神加速器 → 服务控制** 点一次“停止”，再点“开启服务”，等待 App 重新建立 PC 任务。辅助页的“已接管”只表示 IP 在 `target_PC` 中，不等同于雷神隧道当前可正常转发。
+- PUBG 大厅前端 `prod-live-front.playbattlegrounds.com.cn` 使用国内 CDN。辅助服务会把当前观测到的节点 `122.188.44.139` 加入 `direct_PC`，避免大厅流量绕经加速隧道；雷神 PC 任务运行期间每轮同步都会重新补充该直连条目。
 
 ## 卸载
 

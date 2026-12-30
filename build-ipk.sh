@@ -9,7 +9,7 @@ RUN_HEADER="$ROOT/run-header.sh"
 OUT="$ROOT/outputs"
 PKG="luci-app-leigod-helper"
 VERSION="1.0.0"
-RELEASE="1"
+RELEASE="4"
 BASENAME="${PKG}_${VERSION}-${RELEASE}_all"
 
 for required in "$CONTROL/control" "$PAYLOAD" "$RUN_HEADER"; do

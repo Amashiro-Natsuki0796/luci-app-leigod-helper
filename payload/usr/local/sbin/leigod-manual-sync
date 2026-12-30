@@ -2,16 +2,48 @@
 
 CONFIG_NAME="leigod_manual"
 POLL_INTERVAL=2
+REMOVE_GRACE_POLLS=3
+PUBG_LOBBY_DIRECT_IPS="122.188.44.139"
 OWNED_FILE="/tmp/run/leigod-manual-owned"
 DESIRED_FILE="/tmp/run/leigod-manual-desired"
 LOG_FILE="/tmp/leigod_manual_sync.log"
+
+inactive_count=0
 
 log_msg() {
 	printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG_FILE" 2>/dev/null
 }
 
+owned_contains() {
+	[ -r "$OWNED_FILE" ] && grep -qxF "$1" "$OWNED_FILE"
+}
+
+cleanup_owned() {
+	local keep="$1"
+	local ip
+
+	[ -r "$OWNED_FILE" ] || return 0
+	while IFS= read -r ip; do
+		[ -n "$ip" ] || continue
+		if [ -n "$keep" ] && printf '%s' "$keep" | grep -qxF "$ip"; then
+			continue
+		fi
+		ipset del target_PC "$ip" >/dev/null 2>&1
+		log_msg "remove $ip from target_PC"
+	done <"$OWNED_FILE"
+}
+
 manual_enabled() {
 	[ "$(uci -q get ${CONFIG_NAME}.config.enabled)" = "1" ]
+}
+
+sync_direct_ips() {
+	local direct_ip
+
+	ipset list -n 2>/dev/null | grep -qx direct_PC || return 0
+	for direct_ip in $PUBG_LOBBY_DIRECT_IPS; do
+		ipset add direct_PC "$direct_ip" -exist >/dev/null 2>&1
+	done
 }
 
 pc_acceleration_active() {
@@ -77,42 +109,48 @@ collect_desired() {
 }
 
 sync_once() {
-	local desired ip current added=""
+	local ip next_owned=""
 	local was_owned=0
 
 	if manual_enabled && pc_acceleration_active && ipset list -n 2>/dev/null | grep -qx target_PC; then
+		sync_direct_ips
 		collect_desired
 		while IFS= read -r ip; do
 			[ -n "$ip" ] || continue
 			was_owned=0
-			if [ -r "$OWNED_FILE" ] && grep -qxF "$ip" "$OWNED_FILE"; then
+			if owned_contains "$ip"; then
 				was_owned=1
 			fi
-			if ipset add target_PC "$ip" -exist >/dev/null 2>&1; then
-				added="${added}${ip}
+			if ipset test target_PC "$ip" >/dev/null 2>&1; then
+				if [ "$was_owned" -eq 1 ]; then
+					next_owned="${next_owned}${ip}
 "
-				[ "$was_owned" -eq 1 ] || log_msg "add $ip to target_PC"
+				fi
+			elif ipset add target_PC "$ip" -exist >/dev/null 2>&1; then
+				next_owned="${next_owned}${ip}
+"
+				log_msg "add $ip to target_PC"
 			fi
 		done <"$DESIRED_FILE"
-	else
-		: >"$DESIRED_FILE"
+
+		inactive_count=0
+		cleanup_owned "$next_owned"
+		printf '%s' "$next_owned" >"$OWNED_FILE"
+		return 0
 	fi
 
-	if [ -r "$OWNED_FILE" ]; then
-		while IFS= read -r ip; do
-			[ -n "$ip" ] || continue
-			printf '%s' "$added" | grep -qxF "$ip" && continue
-			ipset del target_PC "$ip" >/dev/null 2>&1
-			log_msg "remove $ip from target_PC"
-		done <"$OWNED_FILE"
+	: >"$DESIRED_FILE"
+	inactive_count=$((inactive_count + 1))
+	if [ "$inactive_count" -ge "$REMOVE_GRACE_POLLS" ]; then
+		cleanup_owned ""
+		: >"$OWNED_FILE"
 	fi
-
-	printf '%s' "$added" >"$OWNED_FILE"
 }
 
 main_loop() {
 	mkdir -p /tmp/run
 	touch "$OWNED_FILE"
+	inactive_count=0
 	log_msg "service started"
 	while :; do
 		sync_once
@@ -124,6 +162,7 @@ case "$1" in
 	--once)
 		mkdir -p /tmp/run
 		touch "$OWNED_FILE"
+		inactive_count="$REMOVE_GRACE_POLLS"
 		sync_once
 		;;
 	*)

@@ -21,6 +21,9 @@ rm -f \
 	/tmp/run/leigod-manual-owned \
 	/tmp/run/leigod-manual-desired \
 	/tmp/leigod_manual_sync.log \
+	/tmp/luci-app-leigod-helper_1.0.0-4_all.ipk \
+	/tmp/luci-app-leigod-helper_1.0.0-3_all.ipk \
+	/tmp/luci-app-leigod-helper_1.0.0-2_all.ipk \
 	/tmp/luci-app-leigod-helper_1.0.0-1_all.ipk
 
 rm -rf /tmp/luci-modulecache

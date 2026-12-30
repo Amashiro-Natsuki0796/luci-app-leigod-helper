@@ -1,5 +1,5 @@
 Package: luci-app-leigod-helper
-Version: 1.0.0-1
+Version: 1.0.0-4
 Depends: luci-base, ipset, iptables
 Source: luci-app-leigod-helper
 SourceName: luci-app-leigod-helper
