@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-TMP_IPK="/tmp/luci-app-leigod-helper_1.0.0-4_all.ipk"
+TMP_IPK="/tmp/luci-app-leigod-helper_1.0.0-8_all.ipk"
 trap 'rm -f "$TMP_IPK"' EXIT
 
 START_LINE=$(awk '/^__LEIGOD_IPK_ARCHIVE__$/{print NR + 1; exit}' "$0")

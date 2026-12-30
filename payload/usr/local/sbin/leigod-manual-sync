@@ -3,7 +3,8 @@
 CONFIG_NAME="leigod_manual"
 POLL_INTERVAL=2
 REMOVE_GRACE_POLLS=3
-PUBG_LOBBY_DIRECT_IPS="122.188.44.139"
+DIRECT_IPS="122.188.44.139"
+STALE_DIRECT_IPS="3.164.110.87 54.239.163.14 3.175.214.74 13.35.163.35 13.35.163.70 13.35.163.74 13.35.163.79 65.8.76.33 65.8.76.48 65.8.76.69 65.8.76.128"
 OWNED_FILE="/tmp/run/leigod-manual-owned"
 DESIRED_FILE="/tmp/run/leigod-manual-desired"
 LOG_FILE="/tmp/leigod_manual_sync.log"
@@ -41,8 +42,11 @@ sync_direct_ips() {
 	local direct_ip
 
 	ipset list -n 2>/dev/null | grep -qx direct_PC || return 0
-	for direct_ip in $PUBG_LOBBY_DIRECT_IPS; do
+	for direct_ip in $DIRECT_IPS; do
 		ipset add direct_PC "$direct_ip" -exist >/dev/null 2>&1
+	done
+	for direct_ip in $STALE_DIRECT_IPS; do
+		ipset del direct_PC "$direct_ip" >/dev/null 2>&1
 	done
 }
 

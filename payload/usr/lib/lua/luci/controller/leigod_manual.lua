@@ -182,11 +182,18 @@ local function get_task_details()
 	end
 
 	local worker_running = util.exec("ps w 2>/dev/null | grep '[a]cc-gw.*-r acc -t PC'") ~= ""
+	local listener_running = false
+	if worker_running and tcp_port and udp_port then
+		local netstat = util.exec("netstat -lnptu 2>/dev/null") or ""
+		listener_running = netstat:find(":" .. tcp_port .. "%s") ~= nil
+			and netstat:find(":" .. udp_port .. "%s") ~= nil
+	end
 
 	return {
 		pc_state = core_state,
-		pc_active = core_state == 1,
+		pc_active = core_state == 1 and worker_running and listener_running,
 		worker_running = worker_running,
+		listener_running = listener_running,
 		tcp_port = tcp_port,
 		udp_port = udp_port
 	}
@@ -430,39 +437,10 @@ function index()
 	entry({ "admin", "services", "leigod_manual", "add" }, call("api_add")).leaf = true
 	entry({ "admin", "services", "leigod_manual", "remove" }, call("api_remove")).leaf = true
 	entry({ "admin", "services", "leigod_manual", "settings" }, call("api_settings")).leaf = true
-	entry({ "admin", "services", "leigod_manual", "activity" }, call("api_activity")).leaf = true
 end
 
 function api_state()
 	json_reply(collect_state())
-end
-
-function api_activity()
-	local http = require("luci.http")
-	local util = require("luci.util")
-	local limit = math.floor(tonumber(http.formvalue("lines")) or 300)
-	if limit < 100 then
-		limit = 100
-	elseif limit > 2000 then
-		limit = 2000
-	end
-	local output = util.exec("tail -n " .. limit .. " /tmp/acc/log/acc_PC.log 2>/dev/null") or ""
-	local lines = {}
-
-	for line in output:gmatch("[^\r\n]+") do
-		lines[#lines + 1] = line
-	end
-
-	local direct_pc_lobby = trim(util.exec(
-		"ipset test direct_PC '122.188.44.139' >/dev/null 2>&1 && printf 1 || printf 0"
-	)) == "1"
-
-	json_reply({
-		ok = true,
-		time = os.date("%Y-%m-%d %H:%M:%S"),
-		direct_pc_lobby = direct_pc_lobby,
-		lines = lines
-	})
 end
 
 function api_add()
